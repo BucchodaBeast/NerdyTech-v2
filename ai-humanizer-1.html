@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Humanizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #080810;
+    --surface: #0e0e1c;
+    --surface2: #13132a;
+    --border: #1f1f3a;
+    --accent: #5b4dff;
+    --accent2: #00cfff;
+    --danger: #ff3c5a;
+    --warn: #ff9500;
+    --ok: #00e07a;
+    --text: #ddddf0;
+    --muted: #555570;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  .wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 32px 20px 60px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+  .logo-text {
+    font-family: var(--sans);
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2), var(--accent));
+    background-size: 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 4s linear infinite;
+  }
+  .logo-sub {
+    font-size: 10px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  @keyframes shimmer { 0%{background-position:0%} 100%{background-position:200%} }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .tab-btn {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 10px 18px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-bottom: -1px;
+    transition: all 0.2s;
+  }
+  .tab-btn.active {
+    color: var(--accent2);
+    border-bottom-color: var(--accent2);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  /* Input area */
+  .input-area {
+    width: 100%;
+    min-height: 180px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 14px;
+    resize: vertical;
+    outline: none;
+    line-height: 1.7;
+    transition: border-color 0.2s;
+  }
+  .input-area:focus { border-color: #5b4dff44; }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 32px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent);
+    background: #5b4dff08;
+  }
+  .dropzone input[type=file] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .dropzone-icon { font-size: 28px; margin-bottom: 10px; }
+  .dropzone-text { color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+  .dropzone-formats {
+    font-size: 9px;
+    color: #333355;
+    margin-top: 6px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 11px 16px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: var(--surface2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-copy {
+    background: var(--surface2);
+    color: var(--ok);
+    border: 1px solid #00e07a33;
+    flex: 0 0 auto;
+    min-width: 90px;
+  }
+
+  /* Score arc */
+  .score-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .verdict-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  /* Breakdown bars */
+  .breakdown-item { margin-bottom: 12px; }
+  .breakdown-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .breakdown-val { font-weight: 700; }
+  .bar-track {
+    background: var(--bg);
+    border-radius: 3px;
+    height: 5px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.8s cubic-bezier(.4,0,.2,1);
+  }
+  .breakdown-detail { font-size: 9px; color: #33334d; margin-top: 3px; }
+
+  /* Tag chips */
+  .phrase-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .chip {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    background: #ff3c5a18;
+    border: 1px solid #ff3c5a33;
+    color: #ff7a8a;
+  }
+
+  /* Humanized output */
+  .output-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    color: #cccce0;
+    min-height: 120px;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+
+  /* Score compare */
+  .score-compare {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+  .score-pill {
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 700;
+    border: 1px solid;
+  }
+
+  /* Image analysis */
+  .img-preview {
+    max-width: 100%;
+    max-height: 260px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+    display: block;
+  }
+  .diagram-findings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .finding-card {
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+  }
+  .finding-label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .finding-val { font-size: 13px; font-weight: 700; }
+
+  /* Loading */
+  .loading-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    padding: 20px;
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  .loading-bar.show { display: flex; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes pulse { 0%,100%{opacity:.2;transform:scale(.8)} 50%{opacity:1;transform:scale(1.2)} }
+
+  .error-box {
+    background: #1a0a0e;
+    border: 1px solid #ff3c5a33;
+    border-radius: 6px;
+    padding: 10px 14px;
+    color: #ff6b7a;
+    font-size: 11px;
+    margin-top: 10px;
+  }
+
+  .stat-row {
+    display: flex;
+    gap: 16px;
+    font-size: 9px;
+    color: #33334d;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    margin-top: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* Metadata */
+  .meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .meta-item {
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+  }
+  .meta-key { font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 3px; }
+  .meta-val { font-size: 12px; color: var(--text); word-break: break-all; }
+
+  /* Section divider */
+  .section-title {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 20px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Word count */
+  .wc { font-size: 9px; color: #33334d; margin-top: 4px; letter-spacing: 1px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<style>
+  .nt-brand { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .nt-logo { font-family:'Syne',var(--sans); font-size:11px; letter-spacing:3px; text-transform:uppercase; color:#5b5580; }
+  .nt-logo strong { color:#8a7ab5; }
+  .uses-banner { display:none; background:#0d1a0d; border:1px solid #2a4a2a; border-radius:6px; padding:10px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; }
+  .uses-count { font-size:11px; color:#6aab8e; font-family:var(--mono); letter-spacing:1px; }
+  .uses-count strong { font-size:15px; color:#00e07a; }
+  .uses-warning { font-size:10px; color:#ff9500; }
+  .locked-overlay { position:fixed; inset:0; background:rgba(8,8,16,0.97); z-index:9999; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+  .locked-box { background:#0e0e1c; border:1px solid #1f1f3a; border-radius:12px; padding:40px 36px; max-width:420px; width:90%; text-align:center; border-top:3px solid #5b4dff; }
+  .locked-icon { font-size:3rem; margin-bottom:12px; }
+  .locked-title { font-family:var(--sans); font-size:1.3rem; font-weight:800; margin-bottom:8px; color:#ddddf0; }
+  .locked-sub { font-size:13px; color:#555570; line-height:1.7; margin-bottom:24px; }
+  .locked-btn { display:inline-block; background:linear-gradient(135deg,#5b4dff,#00cfff); color:white; text-decoration:none; padding:13px 32px; border-radius:6px; font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; transition:opacity 0.3s; }
+  .locked-btn:hover { opacity:0.85; }
+  .locked-back { font-size:11px; color:#333355; margin-top:12px; }
+  .locked-back a { color:#5b4dff; text-decoration:none; }
+</style>
+
+<!-- LOCKED OVERLAY (shown if no valid session) -->
+<div class="locked-overlay" id="lockedOverlay">
+  <div class="locked-box">
+    <div class="locked-icon">🔒</div>
+    <div class="locked-title">Academic Edge Tool</div>
+    <p class="locked-sub">This tool requires a valid access code.<br>Pay on the Nerdy Techy website and receive your code instantly via WhatsApp.</p>
+    <a href="index.html#services" class="locked-btn">GET ACCESS → E20</a>
+    <div class="locked-back">Already have a code? <a href="index.html#services">Go back and enter it</a></div>
+  </div>
+</div>
+
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="nt-brand">
+      <div class="nt-logo">by <strong>NERDY.TECHY</strong></div>
+      <div class="uses-banner" id="usesBanner">
+        <div class="uses-count">Uses remaining: <strong id="usesLeft">2</strong></div>
+        <div class="uses-warning" id="usesWarning"></div>
+      </div>
+    </div>
+    <div class="logo-text">Academic Edge</div>
+    <div class="logo-sub">AI Detection &nbsp;·&nbsp; Analyze &nbsp;·&nbsp; Humanize &nbsp;·&nbsp; Pass</div>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('text')">✍️ Text</button>
+    <button class="tab-btn" onclick="switchTab('file')">📂 File / Doc</button>
+    <button class="tab-btn" onclick="switchTab('image')">🖼️ Diagram</button>
+  </div>
+
+  <!-- ══════════════════════ TAB: TEXT ══════════════════════ -->
+  <div id="tab-text" class="tab-panel active">
+    <div class="card">
+      <span class="card-label">📄 Paste or type your text</span>
+      <textarea class="input-area" id="textInput" placeholder="Paste AI-generated text here to analyze and humanize..."></textarea>
+      <div class="wc" id="textWC">0 words</div>
+      <div class="btn-row">
+        <button class="btn btn-ghost" onclick="analyzeText()">🔍 Analyze Only</button>
+        <button class="btn btn-primary" onclick="humanizeText()">✨ Analyze + Humanize</button>
+      </div>
+    </div>
+    <div id="textResults"></div>
+  </div>
+
+  <!-- ══════════════════════ TAB: FILE ══════════════════════ -->
+  <div id="tab-file" class="tab-panel">
+    <div class="card">
+      <span class="card-label">📂 Upload a document</span>
+      <div class="dropzone" id="dropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
+        <input type="file" id="fileInput" accept=".docx,.txt,.pdf" onchange="handleFileSelect(event)"/>
+        <div class="dropzone-icon">📁</div>
+        <div class="dropzone-text">Drop your file here or click to browse</div>
+        <div class="dropzone-formats">.docx &nbsp;·&nbsp; .txt &nbsp;·&nbsp; .pdf (text-based)</div>
+      </div>
+      <div id="fileStatus" style="margin-top:10px; font-size:11px; color:var(--muted);"></div>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="fileAnalyzeBtn" onclick="analyzeFileText()" disabled>🔍 Analyze Text</button>
+        <button class="btn btn-primary" id="fileHumanizeBtn" onclick="humanizeFileText()" disabled>✨ Humanize</button>
+      </div>
+    </div>
+    <div id="fileMetaBox"></div>
+    <div id="fileResults"></div>
+  </div>
+
+  <!-- ══════════════════════ TAB: IMAGE ══════════════════════ -->
+  <div id="tab-image" class="tab-panel">
+    <div class="card">
+      <span class="card-label">🖼️ Upload a diagram or image</span>
+      <div class="dropzone" id="imgDropzone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleImgDrop(event)">
+        <input type="file" id="imgInput" accept="image/*" onchange="handleImgSelect(event)"/>
+        <div class="dropzone-icon">🖼️</div>
+        <div class="dropzone-text">Drop an image to check for AI generation</div>
+        <div class="dropzone-formats">.png &nbsp;·&nbsp; .jpg &nbsp;·&nbsp; .jpeg &nbsp;·&nbsp; .webp</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="imgAnalyzeBtn" onclick="analyzeDiagram()" disabled>🤖 Analyze Diagram</button>
+      </div>
+    </div>
+    <div id="imgResults"></div>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════════ -->
+<script>
+// ── ACCESS GATE ──────────────────────────────────────────────
+(function(){
+  const params = new URLSearchParams(window.location.search);
+  const session = sessionStorage.getItem('NT_SESSION');
+  const hasAccess = params.get('access') === '1' || (session && JSON.parse(session).tool);
+
+  if(!hasAccess){
+    document.getElementById('lockedOverlay').style.display = 'flex';
+    return;
+  }
+
+  // Hide overlay
+  document.getElementById('lockedOverlay').style.display = 'none';
+
+  // Show uses banner
+  const banner = document.getElementById('usesBanner');
+  banner.style.display = 'flex';
+  const uses = parseInt(params.get('uses') || '2');
+  document.getElementById('usesLeft').textContent = uses;
+  if(uses === 1) document.getElementById('usesWarning').textContent = '⚠ Last use!';
+  if(uses === 0){
+    document.getElementById('usesWarning').textContent = '✕ No uses left';
+    document.getElementById('usesLeft').style.color = '#ff3c5a';
+  }
+
+  // Intercept humanize buttons to count uses
+  window._usesLeft = uses;
+  const origHumanize = window.humanizeText;
+  window._checkUse = function(){
+    if(window._usesLeft <= 0){
+      alert('No uses left on this code. Get a new code at nerdy.techy.');
+      window.location.href = 'index.html#services';
+      return false;
+    }
+    window._usesLeft--;
+    document.getElementById('usesLeft').textContent = window._usesLeft;
+    if(window._usesLeft === 1) document.getElementById('usesWarning').textContent = '⚠ Last use!';
+    if(window._usesLeft === 0){
+      document.getElementById('usesWarning').textContent = '✕ No uses left';
+      document.getElementById('usesLeft').style.color = '#ff3c5a';
+      // Update stored code usage
+      const s = sessionStorage.getItem('NT_SESSION');
+      if(s){
+        const d = JSON.parse(s);
+        const stored = localStorage.getItem('NT_CODE_'+d.code);
+        if(stored){ const c = JSON.parse(stored); c.uses = 0; localStorage.setItem('NT_CODE_'+d.code, JSON.stringify(c)); }
+      }
+    }
+    return true;
+  };
+})();
+
+// ──────────────────────────── TABS ────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ──────────────────────── WORD COUNT ──────────────────────────
+document.getElementById('textInput').addEventListener('input', function() {
+  const wc = this.value.trim().split(/\s+/).filter(Boolean).length;
+  document.getElementById('textWC').textContent = wc + ' words';
+});
+
+// ─────────────────────── AI PHRASE LIST ───────────────────────
+const AI_PHRASES = [
+  "it's worth noting","it is worth noting","it's important to note","it is important to note",
+  "in conclusion","in summary","to summarize","furthermore","moreover","additionally",
+  "in today's world","in today's society","in the modern era","in recent years",
+  "delve into","dive into","crucial","pivotal","multifaceted","nuanced","at the end of the day",
+  "having said that","that being said","needless to say","it goes without saying",
+  "without further ado","let's explore","let us explore","as we explore","harnessing",
+  "leveraging","utilizing","paramount","imperative","holistic","streamline","robust",
+  "in the realm of","landscape","ecosystem","game-changer","it's clear that","it is clear that",
+  "one might argue","this is a testament","shed light on","when it comes to","takes center stage",
+  "plays a crucial role","plays a pivotal role","a myriad of","myriad","plethora","tapestry",
+  "ever-evolving","in essence","first and foremost","last but not least","as a result",
+  "comprehensive","intricate","seamlessly","vibrant","significantly","essentially","ultimately",
+  "not only","on the other hand","on one hand","therefore","thus","hence","consequently"
+];
+const TRANSITIONS = ["however","nevertheless","nonetheless","although","while","whereas","despite","in contrast","by contrast"];
+
+// ─────────────────────── DETECTION ENGINE ─────────────────────
+function detectAIPatterns(text) {
+  if (!text.trim()) return null;
+  const lower = text.toLowerCase();
+  const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+  const words = text.split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+
+  // Phrase hits
+  let phraseHits = [];
+  AI_PHRASES.forEach(p => { if (lower.includes(p)) phraseHits.push(p); });
+
+  // Sentence length uniformity
+  const lengths = sentences.map(s => s.trim().split(/\s+/).length);
+  const mean = lengths.reduce((a,b)=>a+b,0)/lengths.length;
+  const variance = lengths.reduce((a,b)=>a+Math.pow(b-mean,2),0)/lengths.length;
+  const stdDev = Math.sqrt(variance);
+  const lengthUniformity = Math.max(0, 1 - stdDev / (mean || 1));
+
+  // Transitions
+  let transitionCount = 0;
+  TRANSITIONS.forEach(t => {
+    const re = new RegExp(`\\b${t}\\b`, 'gi');
+    transitionCount += (text.match(re) || []).length;
+  });
+  const transitionDensity = transitionCount / (sentences.length || 1);
+
+  // Passive voice
+  const passiveMatches = text.match(/\b(is|are|was|were|be|been|being)\s+\w+ed\b/gi) || [];
+
+  // Contractions
+  const contractions = (text.match(/\b\w+'\w+\b/g) || []).length;
+  const contractionRate = contractions / (wordCount || 1);
+
+  // Personal markers
+  const personalMatches = (text.match(/\b(I |I've|I'd|I'm|I'll|my |myself|honestly|tbh|kinda|sorta|gonna|wanna|dunno)\b/gi) || []).length;
+  const personalRate = personalMatches / (wordCount || 1);
+
+  let score = 0;
+  const breakdown = [];
+
+  const phraseScore = Math.min(35, phraseHits.length * 4);
+  score += phraseScore;
+  breakdown.push({ label:"AI Cliché Phrases", score:phraseScore, max:35,
+    detail: phraseHits.length > 0 ? `${phraseHits.length} flagged phrase(s) found` : "None detected" });
+
+  const uniformScore = Math.round(lengthUniformity * 25);
+  score += uniformScore;
+  breakdown.push({ label:"Sentence Length Uniformity", score:uniformScore, max:25,
+    detail:`Std dev: ${stdDev.toFixed(1)} words — ${uniformScore>15?"suspiciously uniform":"natural variation"}` });
+
+  const transScore = Math.min(15, Math.round(transitionDensity * 20));
+  score += transScore;
+  breakdown.push({ label:"Transition Word Overuse", score:transScore, max:15,
+    detail:`${transitionCount} transition word(s) across ${sentences.length} sentences` });
+
+  const passiveScore = Math.min(10, Math.round((passiveMatches.length / (sentences.length||1)) * 15));
+  score += passiveScore;
+  breakdown.push({ label:"Passive Voice", score:passiveScore, max:10,
+    detail:`${passiveMatches.length} passive construction(s)` });
+
+  const contractScore = contractionRate < 0.01 && wordCount > 50 ? 10 : contractionRate < 0.02 ? 5 : 0;
+  score += contractScore;
+  breakdown.push({ label:"Contraction Avoidance", score:contractScore, max:10,
+    detail: contractionRate < 0.01 && wordCount > 50 ? "Almost no contractions — AI-like" : "Seems natural" });
+
+  const personalScore = personalRate < 0.005 && wordCount > 80 ? 5 : 0;
+  score += personalScore;
+  breakdown.push({ label:"Impersonal/Sterile Tone", score:personalScore, max:5,
+    detail: personalScore > 0 ? "No personal voice detected" : "Some personal markers found" });
+
+  return {
+    score: Math.min(100, score),
+    breakdown, phraseHits, wordCount, sentences: sentences.length
+  };
+}
+
+function getVerdict(score) {
+  if (score >= 80) return { label:"Almost Certainly AI", color:"#ff3c5a" };
+  if (score >= 60) return { label:"Likely AI-Generated", color:"#ff9500" };
+  if (score >= 40) return { label:"Mixed — AI Tendencies", color:"#f5c518" };
+  if (score >= 20) return { label:"Mostly Human", color:"#7ec850" };
+  return { label:"Sounds Human", color:"#00e07a" };
+}
+
+// ─────────────────────── RENDER ANALYSIS ──────────────────────
+function renderAnalysis(analysis, containerId) {
+  const container = document.getElementById(containerId);
+  if (!analysis) { container.innerHTML = ''; return; }
+  const v = getVerdict(analysis.score);
+
+  // Build arc SVG
+  const angle = (analysis.score / 100) * 180;
+  const rad = (angle - 90) * Math.PI / 180;
+  const cx=100,cy=100,r=70;
+  const x = cx + r * Math.cos(rad);
+  const y = cy + r * Math.sin(rad);
+  const largeArc = angle > 180 ? 1 : 0;
+
+  const bars = analysis.breakdown.map(b => {
+    const pct = b.max > 0 ? (b.score / b.max) * 100 : 0;
+    const c = pct > 66 ? '#ff3c5a' : pct > 33 ? '#ff9500' : '#00e07a';
+    return `
+      <div class="breakdown-item">
+        <div class="breakdown-header">
+          <span>${b.label}</span>
+          <span class="breakdown-val" style="color:${c}">${b.score}/${b.max}</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${pct}%;background:${c}"></div>
+        </div>
+        <div class="breakdown-detail">${b.detail}</div>
+      </div>`;
+  }).join('');
+
+  const chips = analysis.phraseHits.slice(0, 12).map(p =>
+    `<span class="chip">${p}</span>`).join('');
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="score-wrap">
+        <svg viewBox="0 0 200 110" style="width:200px;height:110px">
+          <defs>
+            <linearGradient id="ag" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#00e07a"/>
+              <stop offset="50%" stop-color="#ff9500"/>
+              <stop offset="100%" stop-color="#ff3c5a"/>
+            </linearGradient>
+          </defs>
+          <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="#0e0e1c" stroke-width="12" stroke-linecap="round"/>
+          <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="url(#ag)" stroke-width="12" stroke-linecap="round" opacity="0.2"/>
+          ${analysis.score > 0 ? `<path d="M 30 100 A 70 70 0 ${largeArc} 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${v.color}" stroke-width="12" stroke-linecap="round"/>` : ''}
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${v.color}"/>
+          <text x="100" y="96" text-anchor="middle" fill="#ddddf0" font-size="28" font-family="'Space Mono',monospace" font-weight="bold">${analysis.score}</text>
+          <text x="100" y="108" text-anchor="middle" fill="#555570" font-size="9" font-family="'Space Mono',monospace">/100 AI SCORE</text>
+        </svg>
+        <div class="verdict-label" style="color:${v.color}">${v.label}</div>
+      </div>
+
+      <div class="section-title">Score Breakdown</div>
+      ${bars}
+
+      ${chips ? `<div class="section-title">Flagged Phrases</div><div class="phrase-chips">${chips}</div>` : ''}
+
+      <div class="stat-row">
+        <span>${analysis.wordCount} words</span>
+        <span>${analysis.sentences} sentences</span>
+        <span>${analysis.phraseHits.length} clichés</span>
+      </div>
+    </div>`;
+}
+
+// ─────────────────────── HUMANIZE PROMPT ──────────────────────
+function buildPrompt(text, analysis) {
+  return `You are an expert at rewriting AI-generated text to sound genuinely human and bypass AI detectors like GPTZero, Originality.ai, Turnitin, and ZeroGPT.
+
+The text has an AI score of ${analysis.score}/100. Key issues:
+${analysis.breakdown.filter(b=>b.score>0).map(b=>`- ${b.label}: ${b.detail}`).join('\n')}
+
+REWRITE RULES — follow all of these strictly:
+1. Vary sentence length dramatically — mix 3-word punchy sentences with 25-word flowing ones.
+2. Add contractions naturally (don't, it's, they're, I've, you'd, we're, etc.)
+3. Occasionally start sentences with "And" or "But" — real humans do this.
+4. Replace ALL AI clichés: no "delve into", "it's worth noting", "crucial", "pivotal", "tapestry", "in today's world", "leverage", "furthermore", "moreover", etc.
+5. Use casual transitions: "Also,", "Plus,", "And honestly,", "Here's the thing —", "Thing is," instead of formal ones.
+6. Add mild human imperfections: a slight run-on, a rhetorical question, a brief parenthetical aside.
+7. Use active voice throughout. Cut passive constructions.
+8. Let personality show — small opinions, mild informality, natural rhythm.
+9. Keep ALL key information and approximate length intact.
+10. Output ONLY the rewritten text. No preamble, no explanation.
+
+TEXT TO HUMANIZE:
+${text}`;
+}
+
+// ─────────────────────── CLAUDE API CALL ──────────────────────
+async function callClaude(prompt) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.content.map(c => c.text || '').join('');
+}
+
+// ─────────────────── RENDER HUMANIZED OUTPUT ──────────────────
+function renderHumanized(original, humanized, originalScore, containerId) {
+  const container = document.getElementById(containerId);
+  const newAnalysis = detectAIPatterns(humanized);
+  const ov = getVerdict(originalScore);
+  const nv = getVerdict(newAnalysis.score);
+  const improvement = originalScore - newAnalysis.score;
+
+  const existingCard = container.querySelector('.humanized-card');
+  const html = `
+    <div class="card humanized-card">
+      <span class="card-label">✨ Humanized Output</span>
+      <div class="output-box" id="outputBox_${containerId}">${escHtml(humanized)}</div>
+      <div class="score-compare">
+        <span>Before:</span>
+        <span class="score-pill" style="color:${ov.color};border-color:${ov.color}33">${originalScore}/100</span>
+        <span>→</span>
+        <span>After:</span>
+        <span class="score-pill" style="color:${nv.color};border-color:${nv.color}33">${newAnalysis.score}/100</span>
+        ${improvement > 0 ? `<span style="color:var(--ok);font-size:10px">▼ ${improvement} pts less AI</span>` : ''}
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn btn-copy" onclick="copyOutput('outputBox_${containerId}')">📋 Copy Text</button>
+      </div>
+    </div>`;
+
+  if (existingCard) {
+    existingCard.outerHTML = html;
+  } else {
+    container.insertAdjacentHTML('beforeend', html);
+  }
+}
+
+function copyOutput(id) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = '📋 Copy Text', 2000);
+  });
+}
+
+function escHtml(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─────────────────────── TEXT TAB ACTIONS ─────────────────────
+function analyzeText() {
+  const text = document.getElementById('textInput').value.trim();
+  if (!text) return;
+  const analysis = detectAIPatterns(text);
+  renderAnalysis(analysis, 'textResults');
+}
+
+async function humanizeText() {
+  if(window._checkUse && !window._checkUse()) return;
+  const text = document.getElementById('textInput').value.trim();
+  if (!text) return;
+
+  let analysis = detectAIPatterns(text);
+  renderAnalysis(analysis, 'textResults');
+
+  const resultBox = document.getElementById('textResults');
+  const loaderId = 'textLoader';
+  resultBox.insertAdjacentHTML('beforeend', `
+    <div id="${loaderId}" class="loading-bar show">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <span style="margin-left:8px">Humanizing your text...</span>
+    </div>`);
+
+  try {
+    const humanized = await callClaude(buildPrompt(text, analysis));
+    document.getElementById(loaderId)?.remove();
+    renderHumanized(text, humanized, analysis.score, 'textResults');
+  } catch(e) {
+    document.getElementById(loaderId)?.remove();
+    resultBox.insertAdjacentHTML('beforeend', `<div class="error-box">Error: ${e.message}</div>`);
+  }
+}
+
+// ─────────────────────── FILE TAB ─────────────────────────────
+let extractedFileText = '';
+let fileMetadata = {};
+
+function handleDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('dragover'); }
+function handleDragLeave(e) { e.currentTarget.classList.remove('dragover'); }
+function handleDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) processFile(file);
+}
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) processFile(file);
+}
+
+async function processFile(file) {
+  const status = document.getElementById('fileStatus');
+  const metaBox = document.getElementById('fileMetaBox');
+  status.textContent = `📄 Loading: ${file.name}...`;
+  extractedFileText = '';
+  fileMetadata = {};
+  metaBox.innerHTML = '';
+
+  try {
+    const ext = file.name.split('.').pop().toLowerCase();
+
+    if (ext === 'txt') {
+      extractedFileText = await file.text();
+    } else if (ext === 'docx') {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      extractedFileText = result.value;
+
+      // Extract basic metadata from filename + file object
+      fileMetadata = {
+        'File Name': file.name,
+        'File Size': (file.size / 1024).toFixed(1) + ' KB',
+        'Last Modified': new Date(file.lastModified).toLocaleString(),
+        'Type': 'Word Document (.docx)',
+        'Word Count': extractedFileText.split(/\s+/).filter(Boolean).length,
+        'Characters': extractedFileText.length,
+      };
+      renderMetadata(fileMetadata);
+    } else if (ext === 'pdf') {
+      // For PDF, try to read as text (works for text-based PDFs)
+      extractedFileText = await extractPDFText(file);
+      fileMetadata = {
+        'File Name': file.name,
+        'File Size': (file.size / 1024).toFixed(1) + ' KB',
+        'Last Modified': new Date(file.lastModified).toLocaleString(),
+        'Type': 'PDF Document',
+      };
+      renderMetadata(fileMetadata);
+    } else {
+      throw new Error('Unsupported file type. Use .docx, .txt, or .pdf');
+    }
+
+    const wc = extractedFileText.split(/\s+/).filter(Boolean).length;
+    status.innerHTML = `<span style="color:var(--ok)">✓ Extracted ${wc} words from ${file.name}</span>`;
+    document.getElementById('fileAnalyzeBtn').disabled = false;
+    document.getElementById('fileHumanizeBtn').disabled = false;
+  } catch(e) {
+    status.innerHTML = `<span style="color:var(--danger)">✗ ${e.message}</span>`;
+  }
+}
+
+async function extractPDFText(file) {
+  // Simple text extraction — read bytes and pull ASCII strings
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let text = '';
+  let current = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const c = bytes[i];
+    if (c >= 32 && c < 127) {
+      current += String.fromCharCode(c);
+    } else {
+      if (current.length > 4) text += current + ' ';
+      current = '';
+    }
+  }
+  // Filter out PDF noise
+  const lines = text.split(/\s+/).filter(w => w.length > 2 && /[a-zA-Z]{2,}/.test(w));
+  return lines.join(' ');
+}
+
+function renderMetadata(meta) {
+  const box = document.getElementById('fileMetaBox');
+  const items = Object.entries(meta).map(([k,v]) =>
+    `<div class="meta-item"><div class="meta-key">${k}</div><div class="meta-val">${v}</div></div>`
+  ).join('');
+  box.innerHTML = `
+    <div class="card">
+      <span class="card-label">📊 Document Metadata</span>
+      <div class="meta-grid">${items}</div>
+    </div>`;
+}
+
+function analyzeFileText() {
+  if (!extractedFileText) return;
+  const analysis = detectAIPatterns(extractedFileText);
+  renderAnalysis(analysis, 'fileResults');
+}
+
+async function humanizeFileText() {
+  if (!extractedFileText) return;
+  const analysis = detectAIPatterns(extractedFileText);
+  renderAnalysis(analysis, 'fileResults');
+
+  const resultBox = document.getElementById('fileResults');
+  resultBox.insertAdjacentHTML('beforeend', `
+    <div id="fileLoader" class="loading-bar show">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <span style="margin-left:8px">Humanizing document text...</span>
+    </div>`);
+
+  try {
+    // Truncate if very long to stay within token limits
+    const textToHumanize = extractedFileText.length > 3000
+      ? extractedFileText.substring(0, 3000) + '\n\n[Note: text truncated to 3000 chars for processing]'
+      : extractedFileText;
+
+    const humanized = await callClaude(buildPrompt(textToHumanize, analysis));
+    document.getElementById('fileLoader')?.remove();
+    renderHumanized(textToHumanize, humanized, analysis.score, 'fileResults');
+  } catch(e) {
+    document.getElementById('fileLoader')?.remove();
+    resultBox.insertAdjacentHTML('beforeend', `<div class="error-box">Error: ${e.message}</div>`);
+  }
+}
+
+// ─────────────────────── IMAGE / DIAGRAM TAB ──────────────────
+let currentImageData = null;
+let currentImageFile = null;
+
+function handleImgDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) loadImage(file);
+}
+function handleImgSelect(e) {
+  const file = e.target.files[0];
+  if (file) loadImage(file);
+}
+
+function loadImage(file) {
+  currentImageFile = file;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    currentImageData = e.target.result;
+    document.getElementById('imgAnalyzeBtn').disabled = false;
+    document.getElementById('imgResults').innerHTML = `
+      <div class="card">
+        <img src="${currentImageData}" class="img-preview" alt="Uploaded diagram"/>
+        <div style="font-size:10px;color:var(--muted)">Ready to analyze — click the button above</div>
+      </div>`;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function analyzeDiagram() {
+  if (!currentImageData || !currentImageFile) return;
+  const resultsBox = document.getElementById('imgResults');
+
+  // First run heuristic client-side checks
+  const heuristics = await runDiagramHeuristics(currentImageData, currentImageFile);
+
+  // Show loading
+  resultsBox.innerHTML = `
+    <div class="card">
+      <img src="${currentImageData}" class="img-preview" alt="Uploaded diagram"/>
+    </div>
+    <div id="imgLoader" class="loading-bar show">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <span style="margin-left:8px">Analyzing diagram with AI vision...</span>
+    </div>`;
+
+  try {
+    // Send image to Claude for visual analysis
+    const base64 = currentImageData.split(',')[1];
+    const mimeType = currentImageFile.type || 'image/png';
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: mimeType, data: base64 }
+            },
+            {
+              type: 'text',
+              text: `Analyze this image/diagram for signs of AI generation. Look for:
+1. Overly perfect geometric symmetry
+2. Unnaturally clean, uniform line weights
+3. Generic stock-art style composition
+4. AI-typical color palettes (flat, overclean gradients)
+5. Lack of hand-drawn imperfections
+6. Typical AI diagram artifacts (blurry text labels, impossible geometry, merged objects)
+7. Style signatures of tools like DALL-E, Midjourney, Stable Diffusion, Canva AI
+
+Respond ONLY in this JSON format (no markdown, no backticks):
+{"ai_score": <0-100>, "verdict": "<Human-Made|Possibly AI|Likely AI|Almost Certainly AI>", "findings": ["finding1","finding2","finding3"], "tool_guess": "<suspected tool or 'Unknown'>", "human_elements": ["element1","element2"]}`
+            }
+          ]
+        }]
+      })
+    });
+
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+
+    const rawText = data.content.map(c => c.text||'').join('');
+    let aiResult;
+    try {
+      aiResult = JSON.parse(rawText.replace(/```json|```/g,'').trim());
+    } catch {
+      aiResult = { ai_score: 50, verdict: "Analysis inconclusive", findings: ["Could not parse detailed results"], tool_guess: "Unknown", human_elements: [] };
+    }
+
+    document.getElementById('imgLoader')?.remove();
+    renderDiagramResults(aiResult, heuristics);
+
+  } catch(e) {
+    document.getElementById('imgLoader')?.remove();
+    resultsBox.insertAdjacentHTML('beforeend', `<div class="error-box">Error: ${e.message}</div>`);
+  }
+}
+
+async function runDiagramHeuristics(dataUrl, file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 200;
+      const scale = Math.min(maxDim/img.width, maxDim/img.height);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const pixels = imageData.data;
+
+      // Color variety analysis
+      const colorSet = new Set();
+      let totalR=0, totalG=0, totalB=0;
+      const sampleSize = Math.min(pixels.length/4, 5000);
+      const step = Math.floor((pixels.length/4) / sampleSize);
+
+      for (let i=0; i<pixels.length; i+=step*4) {
+        const r = Math.round(pixels[i]/32)*32;
+        const g = Math.round(pixels[i+1]/32)*32;
+        const b = Math.round(pixels[i+2]/32)*32;
+        colorSet.add(`${r},${g},${b}`);
+        totalR+=pixels[i]; totalG+=pixels[i+1]; totalB+=pixels[i+2];
+      }
+
+      const count = sampleSize;
+      const avgR = totalR/count, avgG = totalG/count, avgB = totalB/count;
+
+      // Variance in colors
+      let variance = 0;
+      for (let i=0; i<pixels.length; i+=step*4) {
+        variance += Math.pow(pixels[i]-avgR,2) + Math.pow(pixels[i+1]-avgG,2) + Math.pow(pixels[i+2]-avgB,2);
+      }
+      variance /= count;
+
+      resolve({
+        colorVariety: colorSet.size,
+        colorVariance: Math.round(variance),
+        dimensions: `${img.width} × ${img.height}`,
+        aspectRatio: (img.width/img.height).toFixed(2),
+        fileSize: (file.size/1024).toFixed(1) + ' KB',
+        isSquare: Math.abs(img.width - img.height) < 20,
+        highRes: img.width > 1024 || img.height > 1024,
+      });
+    };
+    img.src = dataUrl;
+  });
+}
+
+function renderDiagramResults(aiResult, heuristics) {
+  const resultsBox = document.getElementById('imgResults');
+  const v = getVerdict(aiResult.ai_score);
+
+  const angle = (aiResult.ai_score / 100) * 180;
+  const rad = (angle - 90) * Math.PI / 180;
+  const cx=100,cy=100,r=70;
+  const x = cx + r * Math.cos(rad);
+  const y = cy + r * Math.sin(rad);
+  const largeArc = angle > 180 ? 1 : 0;
+
+  const findings = (aiResult.findings||[]).map(f => `<div style="font-size:11px;color:#ff7a8a;margin-bottom:4px">⚠ ${f}</div>`).join('');
+  const humanEls = (aiResult.human_elements||[]).map(f => `<div style="font-size:11px;color:#00e07a;margin-bottom:4px">✓ ${f}</div>`).join('');
+
+  resultsBox.innerHTML = `
+    <div class="card">
+      <img src="${currentImageData}" class="img-preview" alt="Analyzed diagram"/>
+
+      <div class="score-wrap">
+        <svg viewBox="0 0 200 110" style="width:200px;height:110px">
+          <defs>
+            <linearGradient id="ag2" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#00e07a"/>
+              <stop offset="50%" stop-color="#ff9500"/>
+              <stop offset="100%" stop-color="#ff3c5a"/>
+            </linearGradient>
+          </defs>
+          <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="#0e0e1c" stroke-width="12" stroke-linecap="round"/>
+          <path d="M 30 100 A 70 70 0 0 1 170 100" fill="none" stroke="url(#ag2)" stroke-width="12" stroke-linecap="round" opacity="0.2"/>
+          ${aiResult.ai_score > 0 ? `<path d="M 30 100 A 70 70 0 ${largeArc} 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${v.color}" stroke-width="12" stroke-linecap="round"/>` : ''}
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${v.color}"/>
+          <text x="100" y="96" text-anchor="middle" fill="#ddddf0" font-size="28" font-family="'Space Mono',monospace" font-weight="bold">${aiResult.ai_score}</text>
+          <text x="100" y="108" text-anchor="middle" fill="#555570" font-size="9" font-family="'Space Mono',monospace">/100 AI SCORE</text>
+        </svg>
+        <div class="verdict-label" style="color:${v.color}">${aiResult.verdict}</div>
+      </div>
+
+      <div class="diagram-findings">
+        <div class="finding-card">
+          <div class="finding-label">Suspected Tool</div>
+          <div class="finding-val" style="color:var(--accent2)">${aiResult.tool_guess || 'Unknown'}</div>
+        </div>
+        <div class="finding-card">
+          <div class="finding-label">Image Size</div>
+          <div class="finding-val">${heuristics.dimensions}</div>
+        </div>
+        <div class="finding-card">
+          <div class="finding-label">Color Variety</div>
+          <div class="finding-val">${heuristics.colorVariety} unique shades</div>
+        </div>
+        <div class="finding-card">
+          <div class="finding-label">File Size</div>
+          <div class="finding-val">${heuristics.fileSize}</div>
+        </div>
+      </div>
+
+      ${findings ? `<div class="section-title">AI Indicators</div>${findings}` : ''}
+      ${humanEls ? `<div class="section-title">Human Indicators</div>${humanEls}` : ''}
+    </div>`;
+}
+</script>
+</body>
+</html>
